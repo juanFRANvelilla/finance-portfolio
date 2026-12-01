@@ -37,6 +37,30 @@
   }
 }
 
+.expense-item-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  color: rgb(148 163 184);
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+
+  &:hover:not(:disabled) {
+    color: #fda4af;
+    background-color: rgb(244 63 94 / 0.12);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: wait;
+  }
+}
+
 .ledger-import-btn--busy {
   opacity: 0.55;
   pointer-events: none;

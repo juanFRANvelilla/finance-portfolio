@@ -37,6 +37,7 @@ export class ExpensesPageComponent implements OnInit {
   readonly importFailed = signal<boolean>(false);
   readonly expenses = signal<MonthlyExpensesResponse | null>(null);
   readonly expandedCategories = signal<Set<string>>(new Set<string>());
+  readonly deletingItemKey = signal<string | null>(null);
 
   readonly monthNames = MONTH_NAMES;
 
@@ -191,6 +192,42 @@ export class ExpensesPageComponent implements OnInit {
         this.importMessage.set(
           err?.error?.detail || 'No se pudieron importar los extractos de gastos.',
         );
+      },
+    });
+  }
+
+  itemDeleteKey(category: string, concept: string): string {
+    return `${category}\0${concept}`;
+  }
+
+  isDeletingItem(category: string, concept: string): boolean {
+    return this.deletingItemKey() === this.itemDeleteKey(category, concept);
+  }
+
+  deleteExpenseItem(category: string, concept: string, event: Event): void {
+    event.stopPropagation();
+    if (this.deletingItemKey()) {
+      return;
+    }
+    if (!confirm(`¿Eliminar el concepto «${concept}» de esta categoría?`)) {
+      return;
+    }
+
+    const key = this.itemDeleteKey(category, concept);
+    this.deletingItemKey.set(key);
+    this.api.deleteExpenseItem(this.year(), this.month(), category, concept).subscribe({
+      next: (data) => {
+        this.expenses.set(data);
+        this.deletingItemKey.set(null);
+        if (!data.categories.some((c) => c.category === category)) {
+          const next = new Set(this.expandedCategories());
+          next.delete(category);
+          this.expandedCategories.set(next);
+        }
+      },
+      error: () => {
+        this.deletingItemKey.set(null);
+        this.errorMessage.set('No se pudo eliminar ese concepto.');
       },
     });
   }

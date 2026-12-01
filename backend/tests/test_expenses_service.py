@@ -8,6 +8,7 @@ from app.core.database import Base
 from app.models.monthly_category_expense import MonthlyCategoryExpense
 from app.services.expenses_service import (
     categorize_concept,
+    delete_expense_item,
     get_monthly_expenses,
     import_expenses_for_month,
     parse_and_aggregate_excels_multimonth,
@@ -169,6 +170,34 @@ class TestExpensesService(unittest.TestCase):
         self.assertIn("10/2026", res2.skipped_months)
         self.assertEqual(res2.total_amount, first_total)
         self.assertEqual(res2.imported_sources, ["Cuenta Corriente"])
+
+        db.close()
+
+    def test_delete_expense_item_recalculates_and_removes_empty_category(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(bind=engine)
+        TestSession = sessionmaker(bind=engine)
+        db = TestSession()
+
+        acc_bytes, card_bytes = get_test_excel_bytes()
+        import_expenses_for_month(db, [("acc.xls", acc_bytes), ("card.xls", card_bytes)], 2026, 10)
+
+        before = get_monthly_expenses(db, 2026, 10)
+        ayto_before = next(c for c in before.categories if c.category == "ayuntamiento_de")
+        total_before = before.total_amount
+
+        res = delete_expense_item(db, 2026, 10, "ayuntamiento_de", ayto_before.items[0].concept)
+        self.assertNotIn("ayuntamiento_de", {c.category for c in res.categories})
+        self.assertAlmostEqual(res.total_amount, total_before - ayto_before.amount, places=2)
+        self.assertFalse(any(c.category == "ayuntamiento_de" for c in res.categories))
+
+        paypal = next(c for c in res.categories if c.category == "paypal")
+        self.assertGreater(len(paypal.items), 1)
+        removed = paypal.items[0]
+        res2 = delete_expense_item(db, 2026, 10, "paypal", removed.concept)
+        paypal_after = next(c for c in res2.categories if c.category == "paypal")
+        self.assertAlmostEqual(paypal_after.amount, paypal.amount - removed.amount, places=2)
+        self.assertEqual(len(paypal_after.items), len(paypal.items) - 1)
 
         db.close()
 

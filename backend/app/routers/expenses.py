@@ -1,12 +1,18 @@
 import logging
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.monthly_category_expense import MonthlyCategoryExpense
 from app.schemas.expense import MonthlyExpensesResponse
-from app.services.expenses_service import get_monthly_expenses, import_expenses_for_month
+from app.services.expenses_service import (
+    ExpenseCategoryNotFoundError,
+    ExpenseItemNotFoundError,
+    delete_expense_item,
+    get_monthly_expenses,
+    import_expenses_for_month,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +56,25 @@ async def import_expenses_excel(
     except Exception as e:
         logger.exception("Error importando ficheros de gastos para %s/%s: %s", year, month, e)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error procesando los ficheros: {str(e)}")
+
+
+@router.delete("/{year}/{month}/items", response_model=MonthlyExpensesResponse)
+def delete_expense_item_endpoint(
+    year: int,
+    month: int,
+    category: str = Query(..., min_length=1, max_length=50),
+    concept: str = Query(..., min_length=1, max_length=255),
+    db: Session = Depends(get_db),
+) -> MonthlyExpensesResponse:
+    """Elimina un concepto (línea del detalle expandido) y actualiza o borra la categoría si queda vacía."""
+    if not (1 <= month <= 12):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El mes debe estar entre 1 y 12")
+    try:
+        return delete_expense_item(db, year, month, category, concept)
+    except ExpenseCategoryNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No hay gastos de esa categoría en el mes")
+    except ExpenseItemNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Concepto no encontrado en la categoría")
 
 
 @router.delete("/{year}/{month}", status_code=status.HTTP_204_NO_CONTENT)

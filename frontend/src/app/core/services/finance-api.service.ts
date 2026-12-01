@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -103,5 +103,18 @@ export class FinanceApiService {
 
   deleteMonthlyExpenses(year: number, month: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/expenses/${year}/${month}`);
+  }
+
+  deleteExpenseItem(
+    year: number,
+    month: number,
+    category: string,
+    concept: string,
+  ): Observable<MonthlyExpensesResponse> {
+    const params = new HttpParams().set('category', category).set('concept', concept);
+    return this.http.delete<MonthlyExpensesResponse>(
+      `${this.baseUrl}/expenses/${year}/${month}/items`,
+      { params },
+    );
   }
 }

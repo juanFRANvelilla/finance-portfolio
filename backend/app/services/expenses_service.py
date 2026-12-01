@@ -11,6 +11,14 @@ from app.schemas.expense import CategoryExpenseItem, ExpenseItemDetail, MonthlyE
 
 logger = logging.getLogger(__name__)
 
+
+class ExpenseItemNotFoundError(LookupError):
+    """No existe el concepto indicado en la categoría del mes."""
+
+
+class ExpenseCategoryNotFoundError(LookupError):
+    """No hay gastos de esa categoría en el mes."""
+
 CATEGORY_RULES: list[tuple[str, str, str, list[str]]] = [
     ("mercadona", "Mercadona", "#10b981", ["mercadona"]),
     ("bonarea", "Gasolinera Bonárea", "#f59e0b", ["bonarea"]),
@@ -392,6 +400,51 @@ def import_expenses_for_month(
         skipped_months=sorted(list(skipped_month_set)),
         imported_sources=detected_sources,
     )
+
+
+def delete_expense_item(
+    db: Session,
+    year: int,
+    month: int,
+    category: str,
+    concept: str,
+) -> MonthlyExpensesResponse:
+    """Elimina un concepto agrupado del mes; recalcula importes y borra la categoría si queda vacía."""
+    stmt = select(MonthlyCategoryExpense).where(
+        MonthlyCategoryExpense.year == year,
+        MonthlyCategoryExpense.month == month,
+        MonthlyCategoryExpense.category == category,
+    )
+    expense_rows = list(db.scalars(stmt).all())
+    if not expense_rows:
+        raise ExpenseCategoryNotFoundError
+
+    deleted_any = False
+    for expense in expense_rows:
+        matching = [it for it in list(expense.items) if it.concept == concept]
+        if not matching:
+            continue
+        deleted_any = True
+        for it in matching:
+            db.delete(it)
+        db.flush()
+        db.refresh(expense)
+
+        if not expense.items:
+            db.delete(expense)
+            continue
+
+        remaining_sum = sum(float(it.amount) for it in expense.items)
+        if abs(remaining_sum) <= 0.009:
+            db.delete(expense)
+        else:
+            expense.amount = round(max(remaining_sum, 0.0), 2)
+
+    if not deleted_any:
+        raise ExpenseItemNotFoundError
+
+    db.commit()
+    return get_monthly_expenses(db, year, month)
 
 
 def get_monthly_expenses(
