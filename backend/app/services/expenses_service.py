@@ -237,6 +237,10 @@ def parse_and_aggregate_excels_multimonth(
                     if "liquidacion de las tarjetas" in c_low:
                         continue
 
+                    # Transferencias inmediatas (p. ej. a terceros / bancos) -> excluir
+                    if "transferencia inmediata" in c_low:
+                        continue
+
                     # 3. Renting Tecnológico
                     if "renting tec" in c_low and amount < 0:
                         has_renting_charge = True

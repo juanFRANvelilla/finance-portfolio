@@ -172,6 +172,33 @@ class TestExpensesService(unittest.TestCase):
 
         db.close()
 
+    def test_transferencia_inmediata_excluded_from_account(self):
+        """Las transferencias inmediatas no deben contarse como gasto (evita falsos positivos p. ej. 'dia' en 'inmediata')."""
+        acc_data = [
+            {
+                "FECHA OPERACIÓN": "15/11/2026",
+                "FECHA VALOR": "15/11/2026",
+                "CONCEPTO": "Transferencia Inmediata A Favor De Online Sabadell Particular",
+                "IMPORTE EUR": -50.0,
+                "SALDO": 3000.0,
+            },
+            {
+                "FECHA OPERACIÓN": "16/11/2026",
+                "FECHA VALOR": "16/11/2026",
+                "CONCEPTO": "Mercadona Avda.",
+                "IMPORTE EUR": -10.0,
+                "SALDO": 2990.0,
+            },
+        ]
+        xls = _generate_mock_excel(acc_data, True)
+        results, _ = parse_and_aggregate_excels_multimonth([("acc.xls", xls)])
+        account = results.get((2026, 11, "ACCOUNT"), {})
+        self.assertIn("mercadona", account)
+        self.assertEqual(account["mercadona"]["amount"], 10.0)
+        for cat_data in account.values():
+            for it in cat_data["items"]:
+                self.assertNotIn("transferencia inmediata", it["concept"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()
