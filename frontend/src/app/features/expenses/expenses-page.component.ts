@@ -42,6 +42,9 @@ export class ExpensesPageComponent implements OnInit {
   readonly expenses = signal<MonthlyExpensesResponse | null>(null);
   readonly expandedCategories = signal<Set<string>>(new Set<string>());
   readonly deletingItemKey = signal<string | null>(null);
+  readonly savingItemKey = signal<string | null>(null);
+  readonly editingItemKey = signal<string | null>(null);
+  readonly editingAmountDraft = signal<string>('');
   readonly sourceFilter = signal<ExpenseSourceFilter>('ALL');
 
   readonly sourceFilterOptions: { value: ExpenseSourceFilter; label: string }[] = [
@@ -255,6 +258,62 @@ export class ExpensesPageComponent implements OnInit {
 
   isDeletingItem(category: string, concept: string): boolean {
     return this.deletingItemKey() === this.itemDeleteKey(category, concept);
+  }
+
+  isSavingItem(category: string, concept: string): boolean {
+    return this.savingItemKey() === this.itemDeleteKey(category, concept);
+  }
+
+  isEditingItem(category: string, concept: string): boolean {
+    return this.editingItemKey() === this.itemDeleteKey(category, concept);
+  }
+
+  startEditItemAmount(category: string, concept: string, amount: number, event: Event): void {
+    event.stopPropagation();
+    if (this.deletingItemKey() || this.savingItemKey()) {
+      return;
+    }
+    this.editingItemKey.set(this.itemDeleteKey(category, concept));
+    this.editingAmountDraft.set(amount.toFixed(2));
+  }
+
+  cancelEditItemAmount(): void {
+    this.editingItemKey.set(null);
+    this.editingAmountDraft.set('');
+  }
+
+  onEditAmountInput(value: string): void {
+    this.editingAmountDraft.set(value);
+  }
+
+  commitEditItemAmount(category: string, concept: string, event?: Event): void {
+    event?.stopPropagation();
+    if (this.savingItemKey() || !this.isEditingItem(category, concept)) {
+      return;
+    }
+    const normalized = this.editingAmountDraft().trim().replace(',', '.');
+    const parsed = Number(normalized);
+    if (!Number.isFinite(parsed)) {
+      this.errorMessage.set('Introduce un importe numérico válido.');
+      return;
+    }
+
+    const key = this.itemDeleteKey(category, concept);
+    this.savingItemKey.set(key);
+    this.api
+      .updateExpenseItemAmount(this.year(), this.month(), category, concept, parsed, this.sourceFilter())
+      .subscribe({
+        next: (data) => {
+          this.expenses.set(data);
+          this.savingItemKey.set(null);
+          this.cancelEditItemAmount();
+          this.errorMessage.set(null);
+        },
+        error: () => {
+          this.savingItemKey.set(null);
+          this.errorMessage.set('No se pudo actualizar el importe.');
+        },
+      });
   }
 
   deleteExpenseItem(category: string, concept: string, event: Event): void {

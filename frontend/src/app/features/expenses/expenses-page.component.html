@@ -280,7 +280,30 @@
                             </div>
                           </td>
                           <td class="px-5 py-2.5 text-right font-medium tabular-nums text-slate-200">
-                            {{ it.amount | eurCurrency }}
+                            @if (isEditingItem(cat.category, it.concept)) {
+                              <input
+                                type="text"
+                                inputmode="decimal"
+                                class="expense-item-amount-input"
+                                [value]="editingAmountDraft()"
+                                [disabled]="isSavingItem(cat.category, it.concept)"
+                                (click)="$event.stopPropagation()"
+                                (input)="onEditAmountInput($any($event.target).value)"
+                                (keydown.enter)="commitEditItemAmount(cat.category, it.concept, $event)"
+                                (keydown.escape)="cancelEditItemAmount(); $event.stopPropagation()"
+                                (blur)="commitEditItemAmount(cat.category, it.concept, $event)"
+                              />
+                            } @else {
+                              <button
+                                type="button"
+                                class="expense-item-amount-btn"
+                                title="Editar importe"
+                                [disabled]="isSavingItem(cat.category, it.concept)"
+                                (click)="startEditItemAmount(cat.category, it.concept, it.amount, $event)"
+                              >
+                                {{ it.amount | eurCurrency }}
+                              </button>
+                            }
                           </td>
                           <td class="px-5 py-2.5 text-right tabular-nums text-slate-500">
                             {{ (it.amount / cat.amount * 100) | number: '1.1-1' }}%

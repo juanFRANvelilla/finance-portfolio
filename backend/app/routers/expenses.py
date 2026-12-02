@@ -5,13 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.monthly_category_expense import MonthlyCategoryExpense
-from app.schemas.expense import MonthlyExpensesResponse
+from app.schemas.expense import MonthlyExpensesResponse, UpdateExpenseItemAmountRequest
 from app.services.expenses_service import (
     ExpenseCategoryNotFoundError,
     ExpenseItemNotFoundError,
     delete_expense_item,
     get_monthly_expenses,
     import_expenses_for_month,
+    update_expense_item_amount,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,37 @@ async def import_expenses_excel(
     except Exception as e:
         logger.exception("Error importando ficheros de gastos para %s/%s: %s", year, month, e)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error procesando los ficheros: {str(e)}")
+
+
+@router.patch("/{year}/{month}/items", response_model=MonthlyExpensesResponse)
+def update_expense_item_amount_endpoint(
+    year: int,
+    month: int,
+    body: UpdateExpenseItemAmountRequest,
+    source_type: str | None = Query(
+        None,
+        pattern="^(ACCOUNT|CARD)$",
+        description="Misma vista filtrada que en el GET tras actualizar",
+    ),
+    db: Session = Depends(get_db),
+) -> MonthlyExpensesResponse:
+    """Actualiza el importe de un concepto del detalle expandido y recalcula el mes."""
+    if not (1 <= month <= 12):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El mes debe estar entre 1 y 12")
+    try:
+        return update_expense_item_amount(
+            db,
+            year,
+            month,
+            body.category,
+            body.concept,
+            body.amount,
+            source_type=source_type,
+        )
+    except ExpenseCategoryNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No hay gastos de esa categoría en el mes")
+    except ExpenseItemNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Concepto no encontrado en la categoría")
 
 
 @router.delete("/{year}/{month}/items", response_model=MonthlyExpensesResponse)

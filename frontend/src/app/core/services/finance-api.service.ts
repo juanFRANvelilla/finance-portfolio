@@ -131,4 +131,23 @@ export class FinanceApiService {
       { params },
     );
   }
+
+  updateExpenseItemAmount(
+    year: number,
+    month: number,
+    category: string,
+    concept: string,
+    amount: number,
+    sourceFilter: ExpenseSourceFilter = 'ALL',
+  ): Observable<MonthlyExpensesResponse> {
+    let params = new HttpParams();
+    if (sourceFilter !== 'ALL') {
+      params = params.set('source_type', sourceFilter);
+    }
+    return this.http.patch<MonthlyExpensesResponse>(
+      `${this.baseUrl}/expenses/${year}/${month}/items`,
+      { category, concept, amount },
+      { params },
+    );
+  }
 }

@@ -413,6 +413,95 @@ def import_expenses_for_month(
     )
 
 
+def _category_expense_rows(
+    db: Session,
+    year: int,
+    month: int,
+    category: str,
+    source_type: str | None = None,
+) -> list[MonthlyCategoryExpense]:
+    stmt = select(MonthlyCategoryExpense).where(
+        MonthlyCategoryExpense.year == year,
+        MonthlyCategoryExpense.month == month,
+        MonthlyCategoryExpense.category == category,
+    )
+    rows = list(db.scalars(stmt).all())
+    if source_type in ("ACCOUNT", "CARD"):
+        rows = [r for r in rows if r.source_type == source_type]
+    return rows
+
+
+def _reconcile_expense_record(db: Session, expense: MonthlyCategoryExpense) -> None:
+    db.flush()
+    db.refresh(expense)
+    if not expense.items:
+        db.delete(expense)
+        return
+    remaining_sum = sum(float(it.amount) for it in expense.items)
+    if abs(remaining_sum) <= 0.009:
+        db.delete(expense)
+    else:
+        expense.amount = round(max(remaining_sum, 0.0), 2)
+
+
+def _apply_amount_to_matching_items(matching: list[MonthlyCategoryExpenseItem], new_amount: float) -> None:
+    """Reparte el nuevo importe entre filas agrupadas (mismo concepto en cuenta/tarjeta)."""
+    new_amount = round(float(new_amount), 2)
+    if len(matching) == 1:
+        matching[0].amount = new_amount
+        return
+
+    old_total = sum(float(it.amount) for it in matching)
+    if abs(old_total) <= 0.009:
+        share = round(new_amount / len(matching), 2)
+        for it in matching:
+            it.amount = share
+        return
+
+    allocated = 0.0
+    for i, it in enumerate(matching):
+        if i == len(matching) - 1:
+            it.amount = round(new_amount - allocated, 2)
+        else:
+            part = round(new_amount * (float(it.amount) / old_total), 2)
+            it.amount = part
+            allocated += part
+
+
+def update_expense_item_amount(
+    db: Session,
+    year: int,
+    month: int,
+    category: str,
+    concept: str,
+    amount: float,
+    source_type: str | None = None,
+) -> MonthlyExpensesResponse:
+    """Actualiza el importe de un concepto del detalle y recalcula totales del mes."""
+    expense_rows = _category_expense_rows(db, year, month, category, source_type)
+    if not expense_rows:
+        raise ExpenseCategoryNotFoundError
+
+    matching: list[MonthlyCategoryExpenseItem] = []
+    touched_expenses: list[MonthlyCategoryExpense] = []
+    for expense in expense_rows:
+        row_matches = [it for it in expense.items if it.concept == concept]
+        if not row_matches:
+            continue
+        matching.extend(row_matches)
+        touched_expenses.append(expense)
+
+    if not matching:
+        raise ExpenseItemNotFoundError
+
+    _apply_amount_to_matching_items(matching, amount)
+    for expense in touched_expenses:
+        _reconcile_expense_record(db, expense)
+
+    db.commit()
+    return get_monthly_expenses(db, year, month, source_type=source_type)
+
+
 def delete_expense_item(
     db: Session,
     year: int,
@@ -422,12 +511,7 @@ def delete_expense_item(
     source_type: str | None = None,
 ) -> MonthlyExpensesResponse:
     """Elimina un concepto agrupado del mes; recalcula importes y borra la categoría si queda vacía."""
-    stmt = select(MonthlyCategoryExpense).where(
-        MonthlyCategoryExpense.year == year,
-        MonthlyCategoryExpense.month == month,
-        MonthlyCategoryExpense.category == category,
-    )
-    expense_rows = list(db.scalars(stmt).all())
+    expense_rows = _category_expense_rows(db, year, month, category, source_type)
     if not expense_rows:
         raise ExpenseCategoryNotFoundError
 
@@ -439,18 +523,7 @@ def delete_expense_item(
         deleted_any = True
         for it in matching:
             db.delete(it)
-        db.flush()
-        db.refresh(expense)
-
-        if not expense.items:
-            db.delete(expense)
-            continue
-
-        remaining_sum = sum(float(it.amount) for it in expense.items)
-        if abs(remaining_sum) <= 0.009:
-            db.delete(expense)
-        else:
-            expense.amount = round(max(remaining_sum, 0.0), 2)
+        _reconcile_expense_record(db, expense)
 
     if not deleted_any:
         raise ExpenseItemNotFoundError

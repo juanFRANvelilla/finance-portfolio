@@ -12,6 +12,7 @@ from app.services.expenses_service import (
     get_monthly_expenses,
     import_expenses_for_month,
     parse_and_aggregate_excels_multimonth,
+    update_expense_item_amount,
 )
 
 
@@ -195,6 +196,29 @@ class TestExpensesService(unittest.TestCase):
         self.assertIn("10/2026", res2.skipped_months)
         self.assertEqual(res2.total_amount, first_total)
         self.assertEqual(res2.imported_sources, ["Cuenta Corriente"])
+
+        db.close()
+
+    def test_update_expense_item_amount_recalculates_month_total(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(bind=engine)
+        TestSession = sessionmaker(bind=engine)
+        db = TestSession()
+
+        acc_bytes, card_bytes = get_test_excel_bytes()
+        import_expenses_for_month(db, [("acc.xls", acc_bytes), ("card.xls", card_bytes)], 2026, 10)
+
+        before = get_monthly_expenses(db, 2026, 10)
+        ayto = next(c for c in before.categories if c.category == "ayuntamiento_de")
+        old_ayto = ayto.amount
+        total_before = before.total_amount
+
+        res = update_expense_item_amount(
+            db, 2026, 10, "ayuntamiento_de", ayto.items[0].concept, 10.0,
+        )
+        ayto_after = next(c for c in res.categories if c.category == "ayuntamiento_de")
+        self.assertEqual(ayto_after.amount, 10.0)
+        self.assertAlmostEqual(res.total_amount, total_before - old_ayto + 10.0, places=2)
 
         db.close()
 

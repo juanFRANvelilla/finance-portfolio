@@ -21,6 +21,12 @@ class CategoryExpenseItem(BaseModel):
     source_types: list[str] = Field(default_factory=list)  # ACCOUNT | CARD
 
 
+class UpdateExpenseItemAmountRequest(BaseModel):
+    category: str = Field(..., min_length=1, max_length=50)
+    concept: str = Field(..., min_length=1, max_length=255)
+    amount: float
+
+
 class MonthlyExpensesResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
