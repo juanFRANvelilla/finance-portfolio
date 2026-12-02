@@ -18,6 +18,7 @@ class CategoryExpenseItem(BaseModel):
     amount: float
     percentage: float
     items: list[ExpenseItemDetail] = Field(default_factory=list)
+    source_types: list[str] = Field(default_factory=list)  # ACCOUNT | CARD
 
 
 class MonthlyExpensesResponse(BaseModel):

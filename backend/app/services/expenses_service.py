@@ -468,6 +468,7 @@ def get_monthly_expenses(
     # Agrupar importes y detalles por categoría sumando todas las fuentes registradas
     category_totals: dict[str, float] = {}
     category_items: dict[str, dict[str, dict]] = {}
+    category_source_types: dict[str, set[str]] = {}
     db_sources: set[str] = set()
 
     for r in records:
@@ -475,6 +476,9 @@ def get_monthly_expenses(
 
         if r.category not in category_items:
             category_items[r.category] = {}
+        if r.category not in category_source_types:
+            category_source_types[r.category] = set()
+        category_source_types[r.category].add(r.source_type)
 
         for it in r.items:
             c_name = it.concept
@@ -510,6 +514,7 @@ def get_monthly_expenses(
             for it in sorted_items
         ]
 
+        src_types = sorted(category_source_types.get(cat_key, set()), key=lambda s: (0 if s == "ACCOUNT" else 1, s))
         categories.append(
             CategoryExpenseItem(
                 category=cat_key,
@@ -518,6 +523,7 @@ def get_monthly_expenses(
                 amount=round(amt, 2),
                 percentage=pct,
                 items=detail_items,
+                source_types=src_types,
             )
         )
 

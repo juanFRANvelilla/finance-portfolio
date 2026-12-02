@@ -123,6 +123,11 @@ class TestExpensesService(unittest.TestCase):
         self.assertIn("paypal", cat_map)
         self.assertIn("ayuntamiento_de", cat_map)
 
+        mercadona = next(c for c in res.categories if c.category == "mercadona")
+        self.assertEqual(mercadona.source_types, ["CARD"])
+        paypal = next(c for c in res.categories if c.category == "paypal")
+        self.assertEqual(paypal.source_types, ["ACCOUNT"])
+
         # Verificar detalle expandible de transacciones (items)
         ayto = next(c for c in res.categories if c.category == "ayuntamiento_de")
         self.assertEqual(len(ayto.items), 1)

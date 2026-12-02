@@ -200,6 +200,16 @@
                           </svg>
                           <span class="h-3 w-3 shrink-0 rounded-full" [style.backgroundColor]="cat.color"></span>
                           <span class="text-slate-100">{{ cat.category_name }}</span>
+                          @for (src of cat.source_types ?? []; track src) {
+                            <span
+                              class="expense-source-badge"
+                              [class.expense-source-badge--account]="src === 'ACCOUNT'"
+                              [class.expense-source-badge--card]="src === 'CARD'"
+                              [title]="sourceTypeTitle(src)"
+                            >
+                              {{ sourceTypeLabel(src) }}
+                            </span>
+                          }
                           @if (cat.items?.length) {
                             <span class="text-[11px] text-slate-500">
                               ({{ cat.items!.length }} {{ cat.items!.length === 1 ? 'concepto' : 'conceptos' }})

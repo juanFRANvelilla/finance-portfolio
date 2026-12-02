@@ -2,7 +2,10 @@ import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 
-import { MonthlyExpensesResponse } from '../../core/models/expense.model';
+import {
+  ExpenseCategorySourceType,
+  MonthlyExpensesResponse,
+} from '../../core/models/expense.model';
 import { MONTH_NAMES } from '../../core/models/month-names';
 import { EurCurrencyPipe } from '../../core/pipes/eur-currency.pipe';
 import { FinanceApiService } from '../../core/services/finance-api.service';
@@ -107,6 +110,14 @@ export class ExpensesPageComponent implements OnInit {
 
   isExpanded(category: string): boolean {
     return this.expandedCategories().has(category);
+  }
+
+  sourceTypeLabel(source: ExpenseCategorySourceType): string {
+    return source === 'ACCOUNT' ? 'Cuenta' : 'Tarjeta';
+  }
+
+  sourceTypeTitle(source: ExpenseCategorySourceType): string {
+    return source === 'ACCOUNT' ? 'Extracto cuenta corriente' : 'Extracto tarjeta de crédito';
   }
 
   onDragEnter(e: DragEvent): void {

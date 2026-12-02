@@ -4,6 +4,9 @@ export interface ExpenseItemDetail {
   count: number;
 }
 
+/** ACCOUNT = extracto cuenta corriente; CARD = tarjeta de crédito */
+export type ExpenseCategorySourceType = 'ACCOUNT' | 'CARD';
+
 export interface CategoryExpense {
   category: string;
   category_name: string;
@@ -11,6 +14,7 @@ export interface CategoryExpense {
   amount: number;
   percentage: number;
   items?: ExpenseItemDetail[];
+  source_types?: ExpenseCategorySourceType[];
 }
 
 export interface MonthlyExpensesResponse {
