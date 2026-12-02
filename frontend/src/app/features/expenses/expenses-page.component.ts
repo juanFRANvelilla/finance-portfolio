@@ -231,7 +231,9 @@ export class ExpensesPageComponent implements OnInit {
           parts.push(`Meses omitidos por ya tener registros previos: ${res.skipped_months.join(', ')}.`);
         }
         if (parts.length === 0) {
-          parts.push('Los meses detectados ya disponían de registros y se han omitido para no sobrescribir.');
+          parts.push(
+            `No se importó nada para ${this.monthLabel()}: el mes ya tenía datos o los ficheros no incluyen movimientos de ese mes.`,
+          );
         }
 
         this.importMessage.set(parts.join(' '));

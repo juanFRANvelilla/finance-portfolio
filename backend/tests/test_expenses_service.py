@@ -154,6 +154,26 @@ class TestExpensesService(unittest.TestCase):
 
         db.close()
 
+    def test_import_only_persists_ui_selected_month(self):
+        """Solo se guarda el mes de la URL; otros meses del Excel no se importan ni se marcan como omitidos."""
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(bind=engine)
+        TestSession = sessionmaker(bind=engine)
+        db = TestSession()
+
+        acc_bytes, card_bytes = get_test_excel_bytes()
+
+        res_oct = import_expenses_for_month(db, [("acc.xls", acc_bytes), ("card.xls", card_bytes)], 2026, 10)
+        self.assertIn("10/2026", res_oct.imported_months)
+        self.assertEqual(res_oct.skipped_months, [])
+
+        res_nov = import_expenses_for_month(db, [("acc.xls", acc_bytes), ("card.xls", card_bytes)], 2026, 11)
+        self.assertEqual(res_nov.imported_months, [])
+        self.assertEqual(res_nov.skipped_months, [])
+        self.assertFalse(get_monthly_expenses(db, 2026, 11).month_has_expenses)
+
+        db.close()
+
     def test_sequential_upload_second_file_is_completely_ignored(self):
         """Verifica que si se sube un fichero por separado y luego otro, el segundo se ignora por completo para ese mes."""
         engine = create_engine("sqlite:///:memory:")

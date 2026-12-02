@@ -345,60 +345,71 @@ def import_expenses_for_month(
     current_year: int,
     current_month: int,
 ) -> MonthlyExpensesResponse:
-    """Calcula y persiste los snapshots de gastos para los meses detectados en los Excel,
-
-    guardando la relación con el detalle de conceptos en monthly_category_expense_items.
-    """
-    results_by_period_and_source, detected_sources = parse_and_aggregate_excels_multimonth(files_data)
+    """Persiste gastos solo del mes seleccionado en la UI; ignora otros meses presentes en los Excel."""
+    results_by_period_and_source, _detected_sources_all_files = parse_and_aggregate_excels_multimonth(files_data)
 
     existing_stmt = select(MonthlyCategoryExpense.year, MonthlyCategoryExpense.month).distinct()
     existing_periods: set[tuple[int, int]] = {tuple(row) for row in db.execute(existing_stmt).all()}
 
-    all_periods: set[tuple[int, int]] = {(year, month) for (year, month, _) in results_by_period_and_source.keys()}
+    target_label = f"{current_month:02d}/{current_year}"
+    imported_months: list[str] = []
+    skipped_months: list[str] = []
 
-    imported_month_set: set[str] = set()
-    skipped_month_set: set[str] = set()
+    has_target_data = any(
+        (y, m) == (current_year, current_month) for (y, m, _src) in results_by_period_and_source.keys()
+    )
 
-    for year, month in sorted(all_periods):
-        if (year, month) in existing_periods:
-            logger.info("Mes %02d/%d ya existe en la BD. Se omite para no sobrescribir.", month, year)
-            skipped_month_set.add(f"{month:02d}/{year}")
-            continue
-
-        imported_month_set.add(f"{month:02d}/{year}")
-
-        # Insertar todas las categorías e ítems de este lote para este mes nuevo
+    if (current_year, current_month) in existing_periods:
+        logger.info("Mes %s ya existe en la BD. Se omite para no sobrescribir.", target_label)
+        skipped_months.append(target_label)
+    elif has_target_data:
+        imported_months.append(target_label)
         for (y, m, src), cat_map in results_by_period_and_source.items():
-            if y == year and m == month:
-                for cat_key, cat_data in cat_map.items():
-                    expense_rec = MonthlyCategoryExpense(
-                        year=year,
-                        month=month,
-                        category=cat_key,
-                        source_type=src,
-                        amount=cat_data["amount"],
-                    )
-                    db.add(expense_rec)
-                    db.flush()
+            if y != current_year or m != current_month:
+                continue
+            for cat_key, cat_data in cat_map.items():
+                expense_rec = MonthlyCategoryExpense(
+                    year=current_year,
+                    month=current_month,
+                    category=cat_key,
+                    source_type=src,
+                    amount=cat_data["amount"],
+                )
+                db.add(expense_rec)
+                db.flush()
 
-                    for it in cat_data["items"]:
-                        db.add(
-                            MonthlyCategoryExpenseItem(
-                                expense_id=expense_rec.id,
-                                concept=it["concept"],
-                                amount=it["amount"],
-                                count=it["count"],
-                            )
+                for it in cat_data["items"]:
+                    db.add(
+                        MonthlyCategoryExpenseItem(
+                            expense_id=expense_rec.id,
+                            concept=it["concept"],
+                            amount=it["amount"],
+                            count=it["count"],
                         )
+                    )
+    else:
+        logger.info(
+            "Los ficheros no contienen movimientos para el mes seleccionado %s; no se persiste nada.",
+            target_label,
+        )
 
     db.commit()
+
+    imported_source_types = sorted(
+        {src for (y, m, src) in results_by_period_and_source.keys() if y == current_year and m == current_month}
+    )
+    imported_sources_display = [
+        "Cuenta Corriente" if s == "ACCOUNT" else "Tarjeta de Crédito" if s == "CARD" else s
+        for s in imported_source_types
+    ]
+
     return get_monthly_expenses(
         db,
         current_year,
         current_month,
-        imported_months=sorted(list(imported_month_set)),
-        skipped_months=sorted(list(skipped_month_set)),
-        imported_sources=detected_sources,
+        imported_months=imported_months,
+        skipped_months=skipped_months,
+        imported_sources=imported_sources_display,
     )
 
 

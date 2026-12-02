@@ -43,7 +43,7 @@ async def import_expenses_excel(
     files: list[UploadFile] = File(...),
     db: Session = Depends(get_db),
 ) -> MonthlyExpensesResponse:
-    """Importa uno o varios ficheros Excel (.xls / .xlsx) de Santander (cuenta corriente y/o tarjeta de crédito)."""
+    """Importa Excel de Santander; solo guarda movimientos del mes indicado en la URL (el resto del fichero se ignora)."""
     if not (1 <= month <= 12):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El mes debe estar entre 1 y 12")
 
