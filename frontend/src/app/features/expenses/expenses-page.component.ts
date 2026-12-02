@@ -4,6 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 
 import {
   ExpenseCategorySourceType,
+  ExpenseSourceFilter,
   MonthlyExpensesResponse,
 } from '../../core/models/expense.model';
 import { MONTH_NAMES } from '../../core/models/month-names';
@@ -41,6 +42,13 @@ export class ExpensesPageComponent implements OnInit {
   readonly expenses = signal<MonthlyExpensesResponse | null>(null);
   readonly expandedCategories = signal<Set<string>>(new Set<string>());
   readonly deletingItemKey = signal<string | null>(null);
+  readonly sourceFilter = signal<ExpenseSourceFilter>('ALL');
+
+  readonly sourceFilterOptions: { value: ExpenseSourceFilter; label: string }[] = [
+    { value: 'ALL', label: 'Todos' },
+    { value: 'ACCOUNT', label: 'Cuenta' },
+    { value: 'CARD', label: 'Tarjeta' },
+  ];
 
   readonly monthNames = MONTH_NAMES;
 
@@ -53,9 +61,28 @@ export class ExpensesPageComponent implements OnInit {
     return `${m}/${y}`;
   });
 
-  readonly hasExpenses = computed(() => {
+  readonly monthHasExpenses = computed(() => {
     const exp = this.expenses();
-    return !!exp && exp.has_expenses;
+    if (!exp) {
+      return false;
+    }
+    return exp.month_has_expenses ?? exp.has_expenses;
+  });
+
+  readonly hasVisibleExpenses = computed(() => {
+    const exp = this.expenses();
+    return !!exp && exp.has_expenses && (exp.categories?.length ?? 0) > 0;
+  });
+
+  readonly filterEmptyMessage = computed(() => {
+    const filter = this.sourceFilter();
+    if (filter === 'ACCOUNT') {
+      return 'No hay gastos de cuenta corriente en este mes con el filtro aplicado.';
+    }
+    if (filter === 'CARD') {
+      return 'No hay gastos de tarjeta de crédito en este mes con el filtro aplicado.';
+    }
+    return null;
   });
 
   readonly donutSegments = computed<DonutSegment[]>(() => {
@@ -86,7 +113,7 @@ export class ExpensesPageComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.errorMessage.set(null);
-    this.api.getMonthlyExpenses(this.year(), this.month()).subscribe({
+    this.api.getMonthlyExpenses(this.year(), this.month(), this.sourceFilter()).subscribe({
       next: (data) => {
         this.expenses.set(data);
         this.loading.set(false);
@@ -118,6 +145,19 @@ export class ExpensesPageComponent implements OnInit {
 
   sourceTypeTitle(source: ExpenseCategorySourceType): string {
     return source === 'ACCOUNT' ? 'Extracto cuenta corriente' : 'Extracto tarjeta de crédito';
+  }
+
+  setSourceFilter(filter: ExpenseSourceFilter): void {
+    if (this.sourceFilter() === filter) {
+      return;
+    }
+    this.sourceFilter.set(filter);
+    this.expandedCategories.set(new Set());
+    this.load();
+  }
+
+  showSourceBadges(): boolean {
+    return this.sourceFilter() === 'ALL';
   }
 
   onDragEnter(e: DragEvent): void {
@@ -179,7 +219,6 @@ export class ExpensesPageComponent implements OnInit {
     this.api.importExpenses(this.year(), this.month(), validFiles).subscribe({
       next: (res) => {
         this.importing.set(false);
-        this.expenses.set(res);
 
         const parts: string[] = [];
         if (res.imported_months?.length) {
@@ -196,6 +235,7 @@ export class ExpensesPageComponent implements OnInit {
         }
 
         this.importMessage.set(parts.join(' '));
+        this.load();
       },
       error: (err) => {
         this.importing.set(false);
@@ -226,7 +266,7 @@ export class ExpensesPageComponent implements OnInit {
 
     const key = this.itemDeleteKey(category, concept);
     this.deletingItemKey.set(key);
-    this.api.deleteExpenseItem(this.year(), this.month(), category, concept).subscribe({
+    this.api.deleteExpenseItem(this.year(), this.month(), category, concept, this.sourceFilter()).subscribe({
       next: (data) => {
         this.expenses.set(data);
         this.deletingItemKey.set(null);

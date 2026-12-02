@@ -23,12 +23,17 @@ router = APIRouter(prefix="/api/expenses", tags=["expenses"])
 def get_expenses_by_month(
     year: int,
     month: int,
+    source_type: str | None = Query(
+        None,
+        pattern="^(ACCOUNT|CARD)$",
+        description="Filtrar por extracto: ACCOUNT (cuenta) o CARD (tarjeta)",
+    ),
     db: Session = Depends(get_db),
 ) -> MonthlyExpensesResponse:
     """Devuelve el snapshot de gastos del mes consultado."""
     if not (1 <= month <= 12):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El mes debe estar entre 1 y 12")
-    return get_monthly_expenses(db, year, month)
+    return get_monthly_expenses(db, year, month, source_type=source_type)
 
 
 @router.post("/{year}/{month}/import", response_model=MonthlyExpensesResponse)
@@ -64,13 +69,18 @@ def delete_expense_item_endpoint(
     month: int,
     category: str = Query(..., min_length=1, max_length=50),
     concept: str = Query(..., min_length=1, max_length=255),
+    source_type: str | None = Query(
+        None,
+        pattern="^(ACCOUNT|CARD)$",
+        description="Misma vista filtrada que en el GET tras borrar",
+    ),
     db: Session = Depends(get_db),
 ) -> MonthlyExpensesResponse:
     """Elimina un concepto (línea del detalle expandido) y actualiza o borra la categoría si queda vacía."""
     if not (1 <= month <= 12):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El mes debe estar entre 1 y 12")
     try:
-        return delete_expense_item(db, year, month, category, concept)
+        return delete_expense_item(db, year, month, category, concept, source_type=source_type)
     except ExpenseCategoryNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No hay gastos de esa categoría en el mes")
     except ExpenseItemNotFoundError:

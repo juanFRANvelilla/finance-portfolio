@@ -7,6 +7,8 @@ export interface ExpenseItemDetail {
 /** ACCOUNT = extracto cuenta corriente; CARD = tarjeta de crédito */
 export type ExpenseCategorySourceType = 'ACCOUNT' | 'CARD';
 
+export type ExpenseSourceFilter = 'ALL' | ExpenseCategorySourceType;
+
 export interface CategoryExpense {
   category: string;
   category_name: string;
@@ -23,6 +25,7 @@ export interface MonthlyExpensesResponse {
   total_amount: number;
   categories: CategoryExpense[];
   has_expenses: boolean;
+  month_has_expenses?: boolean;
   imported_months?: string[];
   imported_sources?: string[];
   skipped_months?: string[];

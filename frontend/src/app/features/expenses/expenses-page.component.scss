@@ -37,6 +37,51 @@
   }
 }
 
+.expense-source-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background-color: rgb(15 23 42 / 0.65);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.expense-source-filter__btn {
+  border: none;
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgb(148 163 184);
+  background-color: transparent;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
+
+  &:hover:not(.expense-source-filter__btn--active) {
+    color: rgb(226 232 240);
+    background-color: rgb(255 255 255 / 0.04);
+  }
+}
+
+.expense-source-filter__btn--active {
+  color: white;
+  background-color: rgb(99 102 241 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(129 140 248 / 0.45);
+}
+
+.expense-source-filter__btn--active.expense-source-filter__btn--account {
+  color: #e0f2fe;
+  background-color: rgb(14 165 233 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(56 189 248 / 0.45);
+}
+
+.expense-source-filter__btn--active.expense-source-filter__btn--card {
+  color: #ede9fe;
+  background-color: rgb(139 92 246 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(167 139 250 / 0.45);
+}
+
 .expense-source-badge {
   flex-shrink: 0;
   padding: 0.125rem 0.45rem;

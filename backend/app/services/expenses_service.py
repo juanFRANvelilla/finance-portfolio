@@ -3,7 +3,7 @@ import logging
 import re
 from decimal import Decimal
 import pandas as pd
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models.monthly_category_expense import MonthlyCategoryExpense, MonthlyCategoryExpenseItem
@@ -408,6 +408,7 @@ def delete_expense_item(
     month: int,
     category: str,
     concept: str,
+    source_type: str | None = None,
 ) -> MonthlyExpensesResponse:
     """Elimina un concepto agrupado del mes; recalcula importes y borra la categoría si queda vacía."""
     stmt = select(MonthlyCategoryExpense).where(
@@ -444,7 +445,7 @@ def delete_expense_item(
         raise ExpenseItemNotFoundError
 
     db.commit()
-    return get_monthly_expenses(db, year, month)
+    return get_monthly_expenses(db, year, month, source_type=source_type)
 
 
 def get_monthly_expenses(
@@ -454,15 +455,25 @@ def get_monthly_expenses(
     imported_months: list[str] | None = None,
     skipped_months: list[str] | None = None,
     imported_sources: list[str] | None = None,
+    source_type: str | None = None,
 ) -> MonthlyExpensesResponse:
     """Devuelve los gastos de un mes desglosados por categoría con el detalle expandible de transacciones."""
-    stmt = (
-        select(MonthlyCategoryExpense)
-        .where(
-            MonthlyCategoryExpense.year == year,
-            MonthlyCategoryExpense.month == month,
-        )
+    month_filters = (
+        MonthlyCategoryExpense.year == year,
+        MonthlyCategoryExpense.month == month,
     )
+    month_has_expenses = (
+        db.scalar(
+            select(func.count())
+            .select_from(MonthlyCategoryExpense)
+            .where(*month_filters)
+        )
+        or 0
+    ) > 0
+
+    stmt = select(MonthlyCategoryExpense).where(*month_filters)
+    if source_type in ("ACCOUNT", "CARD"):
+        stmt = stmt.where(MonthlyCategoryExpense.source_type == source_type)
     records = list(db.scalars(stmt).all())
 
     # Agrupar importes y detalles por categoría sumando todas las fuentes registradas
@@ -535,6 +546,7 @@ def get_monthly_expenses(
         total_amount=round(total_amount, 2),
         categories=categories,
         has_expenses=len(records) > 0,
+        month_has_expenses=month_has_expenses,
         imported_months=imported_months or [],
         skipped_months=skipped_months or [],
         imported_sources=sources_to_report,

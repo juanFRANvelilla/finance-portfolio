@@ -29,6 +29,7 @@ class MonthlyExpensesResponse(BaseModel):
     total_amount: float
     categories: list[CategoryExpenseItem]
     has_expenses: bool
+    month_has_expenses: bool = False
     imported_months: list[str] = Field(default_factory=list)
     imported_sources: list[str] = Field(default_factory=list)
     skipped_months: list[str] = Field(default_factory=list)

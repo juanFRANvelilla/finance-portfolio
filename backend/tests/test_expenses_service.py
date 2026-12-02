@@ -206,6 +206,31 @@ class TestExpensesService(unittest.TestCase):
 
         db.close()
 
+    def test_get_monthly_expenses_filter_by_source_type(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(bind=engine)
+        TestSession = sessionmaker(bind=engine)
+        db = TestSession()
+
+        acc_bytes, card_bytes = get_test_excel_bytes()
+        import_expenses_for_month(db, [("acc.xls", acc_bytes), ("card.xls", card_bytes)], 2026, 10)
+
+        all_res = get_monthly_expenses(db, 2026, 10)
+        card_res = get_monthly_expenses(db, 2026, 10, source_type="CARD")
+        acc_res = get_monthly_expenses(db, 2026, 10, source_type="ACCOUNT")
+
+        self.assertTrue(all_res.month_has_expenses)
+        self.assertTrue(card_res.month_has_expenses)
+        self.assertGreater(all_res.total_amount, card_res.total_amount)
+        self.assertGreater(all_res.total_amount, acc_res.total_amount)
+        self.assertIn("mercadona", {c.category for c in card_res.categories})
+        self.assertNotIn("mercadona", {c.category for c in acc_res.categories})
+        self.assertIn("paypal", {c.category for c in acc_res.categories})
+        for c in card_res.categories:
+            self.assertEqual(c.source_types, ["CARD"])
+
+        db.close()
+
     def test_transferencia_inmediata_excluded_from_account(self):
         """Las transferencias inmediatas no deben contarse como gasto (evita falsos positivos p. ej. 'dia' en 'inmediata')."""
         acc_data = [

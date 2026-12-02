@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { Entity } from '../models/entity.model';
-import { MonthlyExpensesResponse } from '../models/expense.model';
+import { ExpenseSourceFilter, MonthlyExpensesResponse } from '../models/expense.model';
 import {
   EntityBalanceInput,
   ImportPayload,
@@ -86,8 +86,18 @@ export class FinanceApiService {
     return this.http.post<{ status: string }>(`${this.baseUrl}/sync/transactions`, {});
   }
 
-  getMonthlyExpenses(year: number, month: number): Observable<MonthlyExpensesResponse> {
-    return this.http.get<MonthlyExpensesResponse>(`${this.baseUrl}/expenses/${year}/${month}`);
+  getMonthlyExpenses(
+    year: number,
+    month: number,
+    sourceFilter: ExpenseSourceFilter = 'ALL',
+  ): Observable<MonthlyExpensesResponse> {
+    let params = new HttpParams();
+    if (sourceFilter !== 'ALL') {
+      params = params.set('source_type', sourceFilter);
+    }
+    return this.http.get<MonthlyExpensesResponse>(`${this.baseUrl}/expenses/${year}/${month}`, {
+      params,
+    });
   }
 
   importExpenses(year: number, month: number, files: File[]): Observable<MonthlyExpensesResponse> {
@@ -110,8 +120,12 @@ export class FinanceApiService {
     month: number,
     category: string,
     concept: string,
+    sourceFilter: ExpenseSourceFilter = 'ALL',
   ): Observable<MonthlyExpensesResponse> {
-    const params = new HttpParams().set('category', category).set('concept', concept);
+    let params = new HttpParams().set('category', category).set('concept', concept);
+    if (sourceFilter !== 'ALL') {
+      params = params.set('source_type', sourceFilter);
+    }
     return this.http.delete<MonthlyExpensesResponse>(
       `${this.baseUrl}/expenses/${year}/${month}/items`,
       { params },
