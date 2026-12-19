@@ -44,6 +44,7 @@ class PortfolioSyncCycleTests(unittest.TestCase):
 
         asyncio.run(self._run_cycle())
 
+    @patch("app.core.scheduler.has_kraken_credentials", return_value=False)
     @patch("app.core.scheduler.run_scheduled_myinvestor_transfers_sync")
     @patch("app.core.scheduler.run_scheduled_myinvestor_sync")
     @patch("app.core.scheduler.run_scheduled_kucoin_fiat_cash_flows_sync")
@@ -54,6 +55,7 @@ class PortfolioSyncCycleTests(unittest.TestCase):
         mock_kucoin_fiat,
         mock_myinvestor,
         mock_transfers,
+        _mock_kraken_creds,
     ) -> None:
         call_order: list[str] = []
 
@@ -82,7 +84,7 @@ class PortfolioSyncCycleTests(unittest.TestCase):
 
         self.assertEqual(
             call_order,
-            ["kucoin_trades", "kucoin_fiat", "myinvestor_trades", "myinvestor_transfers"],
+            ["kucoin_fiat", "kucoin_trades", "myinvestor_trades", "myinvestor_transfers"],
         )
 
 
