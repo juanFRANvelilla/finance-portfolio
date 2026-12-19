@@ -10,8 +10,17 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 
+def daily_sale_exchange_trade_id(
+    asset_type_id: str,
+    sale_date: date,
+    *,
+    source_prefix: str = "kucoin",
+) -> str:
+    return f"{source_prefix}:daily-sale:{asset_type_id}:{sale_date.isoformat()}"
+
+
 def kucoin_daily_sale_exchange_trade_id(asset_type_id: str, sale_date: date) -> str:
-    return f"kucoin:daily-sale:{asset_type_id}:{sale_date.isoformat()}"
+    return daily_sale_exchange_trade_id(asset_type_id, sale_date, source_prefix="kucoin")
 
 
 @dataclass(frozen=True)
@@ -28,6 +37,7 @@ def aggregate_daily_kucoin_sale(
     sells: list[_SellSlice],
     position_units_before: Decimal,
     position_invested_before: Decimal,
+    source_prefix: str = "kucoin",
 ) -> dict | None:
     """Consolida varias ventas del mismo activo en el mismo día (sin acceso a BD)."""
     if not sells:
@@ -88,12 +98,18 @@ def aggregate_daily_kucoin_sale(
         "fee": float(total_fee.quantize(Decimal("0.0001"))),
         "net_liquidity": float((total_proceeds - total_fee).quantize(Decimal("0.0001"))),
         "position_sold_pct": position_sold_pct,
-        "exchange_trade_id": kucoin_daily_sale_exchange_trade_id(asset_type_id, sale_date),
+        "exchange_trade_id": daily_sale_exchange_trade_id(
+            asset_type_id, sale_date, source_prefix=source_prefix
+        ),
     }
 
 
 def build_daily_kucoin_sale_row(
-    db: Session, asset_type_id: str, sale_date: date
+    db: Session,
+    asset_type_id: str,
+    sale_date: date,
+    *,
+    source_prefix: str = "kucoin",
 ) -> dict | None:
     """Agrega todas las ventas (tx con asset_amount < 0) del activo en ese día."""
     sells = db.execute(
@@ -160,4 +176,5 @@ def build_daily_kucoin_sale_row(
         sells=slices,
         position_units_before=position_units,
         position_invested_before=position_invested,
+        source_prefix=source_prefix,
     )

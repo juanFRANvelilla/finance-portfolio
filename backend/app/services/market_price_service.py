@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import BACKEND_ROOT
 from app.models.asset_type import AssetType
 from app.services.market_data.base import MarketDataProvider
+from app.services.market_data.kraken_provider import KrakenMarketDataProvider
 from app.services.market_data.kucoin_provider import KucoinMarketDataProvider
 from app.services.market_data.yahoo_provider import YahooMarketDataProvider
 
@@ -54,6 +55,7 @@ class MarketPriceService:
     def __init__(self, cache_file_path: Path | None = None) -> None:
         self._providers: dict[str, MarketDataProvider] = {
             "kucoin": KucoinMarketDataProvider(),
+            "kraken": KrakenMarketDataProvider(),
             "yahoo": YahooMarketDataProvider(),
         }
         self._cache: dict[tuple[str, str], _CacheEntry] = {}

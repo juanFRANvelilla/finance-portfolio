@@ -10,6 +10,10 @@ from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from app.services.kraken_fiat_cash_flows_sync_service import (
+    run_scheduled_kraken_fiat_cash_flows_sync,
+)
+from app.services.kraken_sync_service import has_kraken_credentials, run_scheduled_kraken_sync
 from app.services.kucoin_fiat_cash_flows_sync_service import run_scheduled_kucoin_fiat_cash_flows_sync
 from app.services.kucoin_sync_service import run_scheduled_kucoin_sync
 from app.services.market_price_service import run_scheduled_market_prices_refresh
@@ -98,8 +102,19 @@ def _get_import_executor() -> ThreadPoolExecutor:
 
 
 def _run_kucoin_sync_pipeline_blocking() -> None:
-    """Fills de trading + fiat EUR → entity_cash_flows (hilo de importación)."""
-    logger.info("--- Sync KuCoin (operaciones + fiat) ---")
+    """Fiat EUR → entity_cash_flows y después fills de trading (hilo de importación)."""
+    logger.info("--- Sync KuCoin (fiat + operaciones) ---")
+    fiat = run_scheduled_kucoin_fiat_cash_flows_sync()
+    if fiat.success:
+        logger.info(
+            "Sync KuCoin fiat EUR: %s insertados, %s duplicados (desde %s)",
+            fiat.inserted,
+            fiat.skipped_duplicate,
+            fiat.start_date.date(),
+        )
+    else:
+        logger.warning("Sync KuCoin fiat EUR con error: %s", fiat.error)
+
     trades = run_scheduled_kucoin_sync()
     if trades.success:
         logger.info(
@@ -113,17 +128,6 @@ def _run_kucoin_sync_pipeline_blocking() -> None:
         )
     else:
         logger.warning("Sync KuCoin operaciones con error: %s", trades.error)
-
-    fiat = run_scheduled_kucoin_fiat_cash_flows_sync()
-    if fiat.success:
-        logger.info(
-            "Sync KuCoin fiat EUR: %s insertados, %s duplicados (desde %s)",
-            fiat.inserted,
-            fiat.skipped_duplicate,
-            fiat.start_date.date(),
-        )
-    else:
-        logger.warning("Sync KuCoin fiat EUR con error: %s", fiat.error)
     logger.info("--- Fin sync KuCoin ---")
 
 
@@ -157,9 +161,44 @@ def _run_myinvestor_sync_pipeline_blocking() -> None:
     logger.info("--- Fin sync MyInvestor ---")
 
 
+def _run_kraken_sync_pipeline_blocking() -> None:
+    """Fiat EUR → entity_cash_flows y después fills de trading de Kraken (hilo de importación)."""
+    if not has_kraken_credentials():
+        logger.info("Sync Kraken omitido: credenciales KRAKEN_API_KEY/KRAKEN_SECRET no configuradas")
+        return
+
+    logger.info("--- Sync Kraken (fiat + operaciones) ---")
+    fiat = run_scheduled_kraken_fiat_cash_flows_sync()
+    if fiat.success:
+        logger.info(
+            "Sync Kraken fiat EUR: %s insertados, %s duplicados (desde %s)",
+            fiat.inserted,
+            fiat.skipped_duplicate,
+            fiat.start_date.date(),
+        )
+    else:
+        logger.warning("Sync Kraken fiat EUR con error: %s", fiat.error)
+
+    trades = run_scheduled_kraken_sync()
+    if trades.success:
+        logger.info(
+            "Sync Kraken operaciones: %s tx insertadas, %s ventas insertadas, "
+            "%s duplicados, %s fills (desde %s)",
+            trades.inserted,
+            trades.sales_inserted,
+            trades.skipped_duplicate + trades.sales_skipped_duplicate,
+            trades.raw_fills_count,
+            trades.start_date.date(),
+        )
+    else:
+        logger.warning("Sync Kraken operaciones con error: %s", trades.error)
+    logger.info("--- Fin sync Kraken ---")
+
+
 def _run_portfolio_imports_blocking() -> None:
-    """KuCoin y MyInvestor en serie en el único hilo de importación."""
+    """KuCoin, Kraken y MyInvestor en serie en el único hilo de importación."""
     _run_kucoin_sync_pipeline_blocking()
+    _run_kraken_sync_pipeline_blocking()
     _run_myinvestor_sync_pipeline_blocking()
 
 

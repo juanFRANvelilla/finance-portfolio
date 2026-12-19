@@ -13,8 +13,14 @@ KUCOIN_FIAT_SYNC_FALLBACK_START = datetime(2025, 12, 25)
 KUCOIN_FIAT_SOURCE_PREFIX = "kucoin:fiat-"
 
 
-def resolve_kucoin_fiat_sync_start_datetime(db: Session, entity_id: str) -> datetime:
-    """Desde la última flow_date API de KuCoin (con 1 día de solape) o fallback fijo."""
+def resolve_exchange_fiat_sync_start_datetime(
+    db: Session,
+    entity_id: str,
+    *,
+    source_prefix: str = KUCOIN_FIAT_SOURCE_PREFIX,
+    fallback_start: datetime = KUCOIN_FIAT_SYNC_FALLBACK_START,
+) -> datetime:
+    """Desde la última flow_date API del exchange (con 1 día de solape) o fallback fijo."""
     max_flow_date = db.execute(
         text(
             """
@@ -24,16 +30,26 @@ def resolve_kucoin_fiat_sync_start_datetime(db: Session, entity_id: str) -> date
               AND source_reference LIKE :prefix
             """
         ),
-        {"entity_id": entity_id, "prefix": f"{KUCOIN_FIAT_SOURCE_PREFIX}%"},
+        {"entity_id": entity_id, "prefix": f"{source_prefix}%"},
     ).scalar()
 
     if max_flow_date is None:
-        return KUCOIN_FIAT_SYNC_FALLBACK_START
+        return fallback_start
 
     start = datetime.combine(max_flow_date, datetime.min.time()) - timedelta(days=1)
-    if start < KUCOIN_FIAT_SYNC_FALLBACK_START:
-        return KUCOIN_FIAT_SYNC_FALLBACK_START
+    if start < fallback_start:
+        return fallback_start
     return start
+
+
+def resolve_kucoin_fiat_sync_start_datetime(db: Session, entity_id: str) -> datetime:
+    """Desde la última flow_date API de KuCoin (con 1 día de solape) o fallback fijo."""
+    return resolve_exchange_fiat_sync_start_datetime(
+        db,
+        entity_id,
+        source_prefix=KUCOIN_FIAT_SOURCE_PREFIX,
+        fallback_start=KUCOIN_FIAT_SYNC_FALLBACK_START,
+    )
 
 
 def insert_cash_flows_batch(db: Session, rows: list[dict]) -> tuple[int, int, list[dict]]:

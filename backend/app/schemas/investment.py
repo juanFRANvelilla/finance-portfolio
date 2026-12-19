@@ -3,7 +3,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ALLOWED_CURRENCIES = ("EUR", "USD")
-ALLOWED_PRICE_SOURCES = ("kucoin", "yahoo")
+ALLOWED_PRICE_SOURCES = ("kucoin", "kraken", "yahoo")
 
 
 class InvestmentCategoryRead(BaseModel):

@@ -136,15 +136,21 @@ def sum_position_by_asset_type_ids(
     }
 
 
-def load_kucoin_asset_name_map(db: Session) -> dict[str, str]:
-    """Mapea name (upper) → asset_type_id para casar la divisa base de fills KuCoin (p.ej. BTC, ETH)."""
+def load_exchange_asset_name_map(db: Session, *, price_source: str) -> dict[str, str]:
+    """Mapea name (upper) → asset_type_id para un proveedor exchange concreto."""
     rows = db.execute(
         text(
             "SELECT id, name FROM public.asset_types "
-            "WHERE price_source = 'kucoin' AND name IS NOT NULL"
-        )
+            "WHERE price_source = :price_source AND name IS NOT NULL"
+        ),
+        {"price_source": price_source},
     ).fetchall()
     return {row.name.upper(): str(row.id) for row in rows}
+
+
+def load_kucoin_asset_name_map(db: Session) -> dict[str, str]:
+    """Mapea name (upper) → asset_type_id para casar la divisa base de fills KuCoin (p.ej. BTC, ETH)."""
+    return load_exchange_asset_name_map(db, price_source="kucoin")
 
 
 def insert_transactions_batch(db: Session, fills: list[dict]) -> tuple[int, int, list[dict]]:

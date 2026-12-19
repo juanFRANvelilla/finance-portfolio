@@ -121,16 +121,21 @@ def create_myinvestor_asset_for_purchase(
     return created, created is not None
 
 
-def ensure_kucoin_purchase_assets(
+def ensure_exchange_purchase_assets(
     db: Session,
     raw_fills: list[dict],
     asset_map: dict[str, str],
+    *,
+    entity_id: str,
+    price_source: str,
+    allowed_quotes: frozenset[str] = frozenset({"EUR", "USDT"}),
 ) -> int:
-    """Registra en el mapa (y crea si falta) el activo de cada compra KuCoin.
+    """Registra en el mapa (y crea si falta) el activo de cada compra de exchange.
 
-    La divisa guardada es EUR: el fill ya convierte USDT→EUR antes de tocar el líquido.
+    La divisa guardada es EUR: el fill ya convierte USD/USDT/USDC→EUR antes de tocar el líquido.
     """
     created = 0
+    bridge_bases = {"USD", "USDT", "USDC"}
     for fill in raw_fills:
         side = str(fill.get("side", "")).upper()
         if side != "BUY":
@@ -139,15 +144,20 @@ def ensure_kucoin_purchase_assets(
         if len(parts) != 2:
             continue
         base, quote = parts
-        if not base or base == "USDT" or base in asset_map:
+        if not base or base in bridge_bases or base in asset_map:
             continue
-        if quote not in {"EUR", "USDT"}:
+        if quote not in allowed_quotes:
             continue
 
-        pair = f"{base}-EUR" if quote == "USDT" else f"{base}-{quote}"
-        existing = find_asset_type_by_ticker(db, pair) or find_asset_type_by_ticker(db, base)
+        pair = f"{base}-EUR" if quote != "EUR" else f"{base}-{quote}"
+        existing = find_asset_by_name_and_entity(db, base, entity_id)
         if existing is None:
-            existing = _find_by_name(db, base)
+            existing = db.scalars(
+                select(AssetType).where(
+                    func.upper(AssetType.ticker) == pair,
+                    AssetType.entity_id == entity_id,
+                )
+            ).first()
         if existing is not None:
             asset_map[base] = str(existing.id)
             continue
@@ -157,15 +167,47 @@ def ensure_kucoin_purchase_assets(
             ticker=pair,
             name=base,
             currency="EUR",
-            entity_id=get_settings().kucoin_entity_id,
+            entity_id=entity_id,
             category_id="crypto",
-            price_source="kucoin",
+            price_source=price_source,
         )
         if asset is None:
             continue
         asset_map[base] = str(asset.id)
         created += 1
     return created
+
+
+def ensure_kucoin_purchase_assets(
+    db: Session,
+    raw_fills: list[dict],
+    asset_map: dict[str, str],
+) -> int:
+    """Registra en el mapa (y crea si falta) el activo de cada compra KuCoin."""
+    return ensure_exchange_purchase_assets(
+        db,
+        raw_fills,
+        asset_map,
+        entity_id=get_settings().kucoin_entity_id,
+        price_source="kucoin",
+        allowed_quotes=frozenset({"EUR", "USDT"}),
+    )
+
+
+def ensure_kraken_purchase_assets(
+    db: Session,
+    raw_fills: list[dict],
+    asset_map: dict[str, str],
+) -> int:
+    """Registra en el mapa (y crea si falta) el activo de cada compra Kraken."""
+    return ensure_exchange_purchase_assets(
+        db,
+        raw_fills,
+        asset_map,
+        entity_id=get_settings().kraken_entity_id,
+        price_source="kraken",
+        allowed_quotes=frozenset({"EUR", "USD", "USDT", "USDC"}),
+    )
 
 
 def _myinvestor_payment_currency(trade: ParsedMyInvestorTrade) -> str | None:

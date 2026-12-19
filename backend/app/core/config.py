@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     kucoin_api_key: str | None = None
     kucoin_secret: str | None = None
     kucoin_passphrase: str | None = None
+    kraken_api_key: str | None = None
+    kraken_secret: str | None = None
     imap_host: str = "imap.gmail.com"
     imap_port: int = 993
     imap_user: str | None = None
@@ -34,6 +36,7 @@ class Settings(BaseSettings):
     myinvestor_imap_mailbox_transfers: str = "MyInvestor/Transferencias"
     myinvestor_entity_id: str = "myinvestor"
     kucoin_entity_id: str = "kucoin"
+    kraken_entity_id: str = "kraken"
     trade_republic_entity_id: str = "trade_republic"
 
     model_config = SettingsConfigDict(env_file=str(ENV_FILE), extra="ignore")
